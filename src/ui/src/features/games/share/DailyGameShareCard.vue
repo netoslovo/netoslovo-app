@@ -2,7 +2,7 @@
 import Dialog from "primevue/dialog";
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { isApiRequestCanceled } from "../../../shared/api/apiError";
+import { isApiRequestCanceled, matchesApiError } from "../../../shared/api/apiError";
 import { getAppOrigin } from "../../../shared/config/app";
 import { showToast } from "../../../shared/notifications/toastStore";
 import UiButton from "../../../shared/ui/UiButton.vue";
@@ -36,7 +36,7 @@ const buttonCopied = ref(false);
 const copying = ref(false);
 const sharing = ref(false);
 const shareSent = ref(false);
-const createError = ref(false);
+const createError = ref<string | null>(null);
 const copyError = ref<string | null>(null);
 let fieldCopiedTimeout: ReturnType<typeof setTimeout> | undefined;
 let buttonCopiedTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -102,7 +102,7 @@ async function loadShare() {
   clearTimeout(shareSentTimeout);
   copying.value = false;
   nativeShareFailed.value = false;
-  createError.value = false;
+  createError.value = null;
   resetCopyFeedback();
 
   try {
@@ -126,16 +126,18 @@ async function createShare() {
   controller = null;
   const currentRequestId = ++requestId;
   creating.value = true;
-  createError.value = false;
+  createError.value = null;
   try {
     const createdPublicId = await shareDailyGame(props.game.id);
     if (currentRequestId !== requestId) return;
     publicId.value = createdPublicId;
     state.value = "ready";
-  } catch {
+  } catch (error) {
     if (currentRequestId !== requestId) return;
     state.value = "missing";
-    createError.value = true;
+    createError.value = matchesApiError(error, 409, "GameIsActive")
+      ? "Завершите игру, чтобы опубликовать результат."
+      : "Не удалось опубликовать результат. Попробуйте ещё раз.";
   } finally {
     if (currentRequestId === requestId) creating.value = false;
   }
@@ -263,7 +265,7 @@ function formatDay(day: string) {
 
         <template v-else-if="state === 'missing'">
           <p v-if="createError" class="share-card__error" role="alert">
-            Не удалось опубликовать результат. Попробуйте ещё раз.
+            {{ createError }}
           </p>
         </template>
 

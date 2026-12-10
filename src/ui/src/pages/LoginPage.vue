@@ -178,15 +178,11 @@ async function submitCode() {
       message: "Вы авторизованы.",
     });
     await offerUserNameBeforeNavigation();
-  } catch (error) {
-    const apiError = toApiError(error);
+  } catch {
     showToast({
       status: "error",
       title: "Вход по коду",
-      message:
-        apiError.status === 401
-          ? "Код неверный."
-          : "Не удалось проверить код. Попробуйте позже.",
+      message: "Не удалось проверить код. Попробуйте позже.",
     });
   } finally {
     codeLoading.value = false;

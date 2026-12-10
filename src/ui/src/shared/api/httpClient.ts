@@ -5,6 +5,7 @@ import axios, {
   type InternalAxiosRequestConfig,
 } from "axios";
 import { toApiError } from "./apiError";
+import { problemDetailsContentType } from "./problemDetails";
 
 const defaultRequestPolicy: ApiRequestPolicy = {
   timeoutMs: 15_000,
@@ -41,6 +42,7 @@ export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL ?? "",
   timeout: defaultRequestPolicy.timeoutMs,
   headers: {
+    Accept: `application/json, ${problemDetailsContentType}`,
     "Content-Type": "application/json"
   },
   withCredentials: true
