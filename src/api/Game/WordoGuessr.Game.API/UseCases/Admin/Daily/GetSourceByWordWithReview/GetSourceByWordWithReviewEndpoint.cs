@@ -17,6 +17,8 @@ internal static class GetSourceByWordWithReviewEndpoint
     public static IEndpointRouteBuilder MapGetSourceByWordWithReview(this IEndpointRouteBuilder group)
     {
         group.MapGet("/sources/by-word", Handle)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .RequireAuthorization(Permissions.ViewSources)
             .ProducesValidationProblem()
             .WithName("GetSourceByWordWithReview");
@@ -24,14 +26,10 @@ internal static class GetSourceByWordWithReviewEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok<GameSourceWithReviewDto>,
-        NotFound<ProblemDetails>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromQuery] string word,
-            [FromServices] IQueryHandler<GetSourceByWordWithReviewQuery, Result<GameSourceWithReviewDto, GetSourceByWordWithReviewError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<GameSourceWithReviewDto>, ProblemHttpResult>> Handle(
+        [FromQuery] string word,
+        [FromServices] IQueryHandler<GetSourceByWordWithReviewQuery, Result<GameSourceWithReviewDto, GetSourceByWordWithReviewError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -45,34 +43,25 @@ internal static class GetSourceByWordWithReviewEndpoint
         return TypedResults.Ok(result.Value);
     }
 
-    private static Results<
-        Ok<GameSourceWithReviewDto>,
-        NotFound<ProblemDetails>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            GetSourceByWordWithReviewError error,
-            GetSourceByWordWithReviewQuery query) =>
+    private static ProblemHttpResult ToResult(
+        GetSourceByWordWithReviewError error,
+        GetSourceByWordWithReviewQuery query) =>
         error switch
         {
             GetSourceByWordWithReviewError.InvalidWord =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "Word is invalid",
                     $"Word '{query.Word}' is invalid.",
                     error.ToString())),
 
             GetSourceByWordWithReviewError.GameSourceNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Game source was not found",
                     $"Game source for word '{query.Word}' was not found.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Get source by word request failed",
-                    "The source lookup request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

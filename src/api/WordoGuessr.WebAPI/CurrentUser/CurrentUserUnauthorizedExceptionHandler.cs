@@ -8,7 +8,7 @@ internal sealed class CurrentUserUnauthorizedExceptionHandler : IExceptionHandle
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        if (exception is not CurrentPlayerException)
+        if (exception is not CurrentPlayerUnauthorizedException)
         {
             return false;
         }

@@ -19,20 +19,17 @@ public static class StartTodayDailyEndpoint
     {
         group.MapPost("/daily/today", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("StartTodayDailySingleGame");
 
         return group;
     }
 
-    private static async Task<Results<
-        Ok<GameDto>,
-        Conflict<ProblemDetails>,
-        NotFound<ProblemDetails>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
-            [FromServices] ICommandHandler<StartTodayDailyCommand, Result<GameDto, StartDailyError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<GameDto>, ProblemHttpResult>> Handle(
+        [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
+        [FromServices] ICommandHandler<StartTodayDailyCommand, Result<GameDto, StartDailyError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(currentPlayerAccessor);
         ArgumentNullException.ThrowIfNull(handler);
@@ -49,33 +46,23 @@ public static class StartTodayDailyEndpoint
         return ToResult(result.Error);
     }
 
-    private static Results<
-        Ok<GameDto>,
-        Conflict<ProblemDetails>,
-        NotFound<ProblemDetails>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(StartDailyError error) =>
+    private static ProblemHttpResult ToResult(StartDailyError error) =>
         error switch
         {
             StartDailyError.AlreadyHasActiveGame =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Active game already exists",
                     "The current player already has an active game.",
                     error.ToString())),
 
             StartDailyError.ScheduleNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Daily schedule not found",
                     "Daily schedule for today not found",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Game creation failed",
-                    "The game creation request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

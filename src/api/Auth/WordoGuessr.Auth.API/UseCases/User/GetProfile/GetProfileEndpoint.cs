@@ -14,13 +14,14 @@ internal static class GetProfileEndpoint
     public static IEndpointRouteBuilder MapGetProfile(this IEndpointRouteBuilder group)
     {
         group.MapGet("/profile", Handle)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetProfile")
             .RequireAuthorization();
 
         return group;
     }
 
-    private static async Task<Results<Ok<ProfileDto>, NotFound>> Handle(
+    private static async Task<Results<Ok<ProfileDto>, ProblemHttpResult>> Handle(
         IQueryHandler<GetProfileQuery, ProfileDto?> handler,
         ICurrentPlayerAccessor currentPlayerAccessor,
         CancellationToken ct)
@@ -32,7 +33,7 @@ internal static class GetProfileEndpoint
         var profile = await handler.Handle(new GetProfileQuery(currentPlayer.PlayerId), ct);
 
         return profile is null
-            ? TypedResults.NotFound()
+            ? TypedResults.Problem(statusCode: StatusCodes.Status404NotFound)
             : TypedResults.Ok(profile);
     }
 }

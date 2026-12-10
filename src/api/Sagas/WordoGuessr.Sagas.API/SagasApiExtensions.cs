@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using WordoGuessr.API.BuildingBlocks.Security.Authorization;
@@ -30,13 +29,8 @@ public static class SagasApiExtensions
             .MapGroup("/api/sagas/admin")
             .WithTags("Sagas")
             .RequireAuthorization()
-            .WithMetadata(
-                new ProducesResponseTypeAttribute(
-                    typeof(ProblemDetails),
-                    StatusCodes.Status401Unauthorized),
-                new ProducesResponseTypeAttribute(
-                    typeof(ProblemDetails),
-                    StatusCodes.Status403Forbidden));
+            .ProducesProblem(StatusCodes.Status401Unauthorized)
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         sagasAdminGroup
             .MapUploadWordsVersion()

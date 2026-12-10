@@ -18,20 +18,19 @@ public static class CreateArcadeGameEndpoint
     {
         group.MapPost("/arcade", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .WithName("CreateArcadeSingleGame");
 
         return group;
     }
 
-    private static async Task<Results<
-        Ok<GameDto>,
-        Conflict<ProblemDetails>,
-        NotFound<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromBody] CreateArcadeGameRequest request,
-            [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
-            [FromServices] ICommandHandler<CreateArcadeCommand, Result<GameDto, CreateArcadeError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<GameDto>, ProblemHttpResult>> Handle(
+        [FromBody] CreateArcadeGameRequest request,
+        [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
+        [FromServices] ICommandHandler<CreateArcadeCommand, Result<GameDto, CreateArcadeError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(currentPlayerAccessor);
         ArgumentNullException.ThrowIfNull(handler);
@@ -48,34 +47,25 @@ public static class CreateArcadeGameEndpoint
         return TypedResults.Ok(result.Value);
     }
 
-    private static Results<
-        Ok<GameDto>,
-        Conflict<ProblemDetails>,
-        NotFound<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            CreateArcadeError error,
-            CreateArcadeCommand command) =>
+    private static ProblemHttpResult ToResult(
+        CreateArcadeError error,
+        CreateArcadeCommand command) =>
         error switch
         {
             CreateArcadeError.AlreadyHasTheSameGame =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "The same game already exists",
                     "The current player already has the same game.",
                     error.ToString())),
 
             CreateArcadeError.NoMorePossibleGames =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "No more games are available",
                     $"No more games are available for difficulty '{command.DifficultyCode}'.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Game creation failed",
-                    "The game creation request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

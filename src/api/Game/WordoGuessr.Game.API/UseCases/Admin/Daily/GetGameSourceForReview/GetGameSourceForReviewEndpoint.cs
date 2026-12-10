@@ -17,6 +17,8 @@ internal static class GetGameSourceForReviewEndpoint
     public static IEndpointRouteBuilder MapGetGameSourceForReview(this IEndpointRouteBuilder group)
     {
         group.MapGet("/sources/{gameSourceId:long}/for-review", Handle)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status500InternalServerError)
             .RequireAuthorization(Permissions.ViewSources)
             .ProducesValidationProblem()
             .WithName("GetGameSourceForReview");
@@ -24,14 +26,11 @@ internal static class GetGameSourceForReviewEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok<UnreviewedSourceDto>,
-        NotFound<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromRoute] long gameSourceId,
-            [FromQuery] int closestWordsCount,
-            [FromServices] IQueryHandler<GetGameSourceForReviewQuery, Result<UnreviewedSourceDto, GetGameSourceForReviewError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<UnreviewedSourceDto>, ProblemHttpResult>> Handle(
+        [FromRoute] long gameSourceId,
+        [FromQuery] int closestWordsCount,
+        [FromServices] IQueryHandler<GetGameSourceForReviewQuery, Result<UnreviewedSourceDto, GetGameSourceForReviewError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -45,25 +44,25 @@ internal static class GetGameSourceForReviewEndpoint
         return TypedResults.Ok(result.Value);
     }
 
-    private static Results<
-        Ok<UnreviewedSourceDto>,
-        NotFound<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            GetGameSourceForReviewError error,
-            GetGameSourceForReviewQuery query) =>
+    private static ProblemHttpResult ToResult(
+        GetGameSourceForReviewError error,
+        GetGameSourceForReviewQuery query) =>
         error switch
         {
             GetGameSourceForReviewError.GameSourceNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Game source was not found",
                     $"Game source '{query.GameSourceId}' was not found.",
                     error.ToString())),
 
-            _ => TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                StatusCodes.Status400BadRequest,
-                "Get game source for review request failed",
-                "The game source could not be prepared for review.",
-                error.ToString()))
+            GetGameSourceForReviewError.ClosestWordsCouldNotBeLoaded =>
+                TypedResults.Problem(ProblemDetailsMapping.Create(
+                    StatusCodes.Status500InternalServerError,
+                    "Get game source for review failed",
+                    "The game source could not be prepared for review.",
+                    error.ToString())),
+
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

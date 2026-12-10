@@ -14,6 +14,7 @@ internal static class PublishUserNameFilterVersionEndpoint
     public static IEndpointRouteBuilder MapPublishUserNameFilterVersion(this IEndpointRouteBuilder group)
     {
         group.MapPost("/username-filter/version/{version:int}", Handle)
+            .ProducesValidationProblem()
             .WithName("PublishUserNameFilterVersion")
             .RequireAuthorization(Permissions.ManageUserNameFilter);
 

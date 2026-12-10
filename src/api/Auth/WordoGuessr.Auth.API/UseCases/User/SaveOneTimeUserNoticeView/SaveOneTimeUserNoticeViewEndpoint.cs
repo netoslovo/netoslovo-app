@@ -14,6 +14,7 @@ internal static class SaveOneTimeUserNoticeViewEndpoint
     {
         group.MapPost("/user-notice/views/one-time", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .WithName("SaveOneTimeUserNoticeView");
 
         return group;

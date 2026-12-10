@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using WordoGuessr.API.BuildingBlocks.CQRS;
 using WordoGuessr.API.BuildingBlocks.ProblemDetails;
@@ -16,12 +15,15 @@ internal static class VerifyEmailOtpEndpoint
     {
         group.MapPost("/email/verify-otp", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status500InternalServerError)
             .WithName("VerifyEmailOtp");
 
         return group;
     }
 
-    private static async Task<Results<Ok, ProblemHttpResult, Conflict<ProblemDetails>>> Handle(
+    private static async Task<Results<Ok, ProblemHttpResult>> Handle(
         VerifyEmailOtpRequest request,
         ICommandHandler<VerifyEmailOtpCommand, Result<VerifyEmailOtpError>> handler,
         CancellationToken ct)
@@ -37,10 +39,10 @@ internal static class VerifyEmailOtpEndpoint
         return TypedResults.Ok();
     }
 
-    private static Results<Ok, ProblemHttpResult, Conflict<ProblemDetails>> ToResult(VerifyEmailOtpError error) =>
+    private static ProblemHttpResult ToResult(VerifyEmailOtpError error) =>
         error switch
         {
-            VerifyEmailOtpError.AlreadyAuthenticated => TypedResults.Conflict(ProblemDetailsMapping.Create(
+            VerifyEmailOtpError.AlreadyAuthenticated => TypedResults.Problem(ProblemDetailsMapping.Create(
                 StatusCodes.Status409Conflict,
                 "Already authenticated",
                 "The current session is already authenticated.",
@@ -57,12 +59,12 @@ internal static class VerifyEmailOtpEndpoint
                 "Guest session is invalid",
                 "The guest session does not match the OTP challenge.",
                 error),
-            VerifyEmailOtpError.EmailAlreadyRegistered => TypedResults.Conflict(ProblemDetailsMapping.Create(
+            VerifyEmailOtpError.EmailAlreadyRegistered => TypedResults.Problem(ProblemDetailsMapping.Create(
                 StatusCodes.Status409Conflict,
                 "Email was registered concurrently",
                 "A user with this email was created by another request. Please try signing in again.",
                 error.ToString())),
-            VerifyEmailOtpError.ConcurrencyFailure => TypedResults.Conflict(ProblemDetailsMapping.Create(
+            VerifyEmailOtpError.ConcurrencyFailure => TypedResults.Problem(ProblemDetailsMapping.Create(
                 StatusCodes.Status409Conflict,
                 "Sign in conflict",
                 "The sign in request conflicted with another request. Please try again later.",

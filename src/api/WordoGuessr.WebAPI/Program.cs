@@ -89,7 +89,15 @@ internal sealed partial class Program
 
         var app = builder.Build();
 
-        app.UseExceptionHandler();
+        app.UseExceptionHandler(new ExceptionHandlerOptions
+        {
+            ExceptionHandler = context => TypedResults
+                .Problem(statusCode: context.Response.StatusCode)
+                .ExecuteAsync(context)
+        });
+        app.UseStatusCodePages(page => TypedResults
+            .Problem(statusCode: page.HttpContext.Response.StatusCode)
+            .ExecuteAsync(page.HttpContext));
 
         if (builder.Configuration.GetForwardedHeadersFeature().Enabled)
         {

@@ -15,6 +15,7 @@ public static class GetDailyGameLongestStreakTopEndpoint
     public static IEndpointRouteBuilder MapGetDailyGameLongestStreakTop(this IEndpointRouteBuilder group)
     {
         group.MapGet("/daily/stats/streak/longest/top", Handle)
+            .ProducesValidationProblem()
             .WithName("GetDailyGameLongestStreakTop");
 
         return group;

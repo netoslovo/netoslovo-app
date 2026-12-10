@@ -17,6 +17,7 @@ internal static class GetDailyGamesScheduleEndpoint
     public static IEndpointRouteBuilder MapGetDailyGamesSchedule(this IEndpointRouteBuilder group)
     {
         group.MapGet("/schedule", Handle)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .RequireAuthorization(Permissions.ViewSources)
             .ProducesValidationProblem()
             .WithName("GetDailyGamesSchedule");
@@ -24,20 +25,17 @@ internal static class GetDailyGamesScheduleEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok<DailyGameSchedulesDto>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromQuery] DateOnly from,
-            [FromQuery] DateOnly to,
-            [FromQuery] int skip,
-            [FromQuery] int take,
-            [FromQuery] SortDirectionDto? sortDirection,
-            [FromQuery] bool? assignedFilter,
-            [FromServices] IQueryHandler<
-                GetDailyGamesScheduleQuery,
-                Result<DailyGameSchedulesDto, GetDailyGamesScheduleError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<DailyGameSchedulesDto>, ProblemHttpResult>> Handle(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromQuery] int skip,
+        [FromQuery] int take,
+        [FromQuery] SortDirectionDto? sortDirection,
+        [FromQuery] bool? assignedFilter,
+        [FromServices] IQueryHandler<
+            GetDailyGamesScheduleQuery,
+            Result<DailyGameSchedulesDto, GetDailyGamesScheduleError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -58,26 +56,18 @@ internal static class GetDailyGamesScheduleEndpoint
         return TypedResults.Ok(result.Value);
     }
 
-    private static Results<
-        Ok<DailyGameSchedulesDto>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            GetDailyGamesScheduleError error,
-            GetDailyGamesScheduleQuery query) =>
+    private static ProblemHttpResult ToResult(
+        GetDailyGamesScheduleError error,
+        GetDailyGamesScheduleQuery query) =>
         error switch
         {
             GetDailyGamesScheduleError.TooWideInterval =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "Date interval is too wide",
                     $"The interval from '{query.From}' to '{query.To}' exceeds the supported maximum of five years.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Get daily games schedule request failed",
-                    "The daily games schedule request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

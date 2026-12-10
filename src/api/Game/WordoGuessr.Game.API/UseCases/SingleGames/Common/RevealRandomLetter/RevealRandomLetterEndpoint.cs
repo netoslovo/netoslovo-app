@@ -18,20 +18,18 @@ internal static class RevealRandomLetterEndpoint
     {
         group.MapPost("/{gameId:guid}/hints/random-letter", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("RevealRandomLetter");
 
         return group;
     }
 
-    private static async Task<Results<
-        Ok<TextHintDto>,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromRoute] Guid gameId,
-            [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
-            [FromServices] ICommandHandler<RevealRandomLetterCommand, Result<TextHintDto, RevealRandomLetterError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<TextHintDto>, ProblemHttpResult>> Handle(
+        [FromRoute] Guid gameId,
+        [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
+        [FromServices] ICommandHandler<RevealRandomLetterCommand, Result<TextHintDto, RevealRandomLetterError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(currentPlayerAccessor);
         ArgumentNullException.ThrowIfNull(handler);
@@ -48,55 +46,41 @@ internal static class RevealRandomLetterEndpoint
         return TypedResults.Ok(result.Value);
     }
 
-    private static Results<
-        Ok<TextHintDto>,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            RevealRandomLetterError error,
-            RevealRandomLetterCommand command) =>
+    private static ProblemHttpResult ToResult(
+        RevealRandomLetterError error,
+        RevealRandomLetterCommand command) =>
         error switch
         {
-            RevealRandomLetterError.GameNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
-                    StatusCodes.Status404NotFound,
-                    "Active game was not found",
-                    $"Game '{command.GameId}' was not found for the current player or is no longer active.",
-                    error.ToString())),
+            RevealRandomLetterError.GameNotFound => SingleGameProblems.ActiveGameNotFound(command.GameId),
 
             RevealRandomLetterError.GameFinished =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Game is already finished",
                     $"Game '{command.GameId}' is finished and no longer accepts guesses.",
                     error.ToString())),
 
             RevealRandomLetterError.GameStateChanged =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Game state changed",
                     $"State of game '{command.GameId}' has been changed while processing the guess.",
                     error.ToString())),
 
             RevealRandomLetterError.LengthShouldBeRevealedFirst =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Length should be revealed first",
                     $"Word length of game {command.GameId} should be revealed first before revealing letters",
                     error.ToString())),
 
             RevealRandomLetterError.RevealLetterLimit =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Letter reveal limit reached",
                     $"All possible letter of the word for game {command.GameId} have been revealed",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Reveal random letter request failed",
-                    "The Reveal random letter request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

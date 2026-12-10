@@ -16,19 +16,19 @@ internal static class ChangeUserNameEndpoint
     public static IEndpointRouteBuilder MapChangeUserName(this IEndpointRouteBuilder group)
     {
         group.MapPut("/username", Handle)
+            .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithName("ChangeUserName")
             .RequireAuthorization();
 
         return group;
     }
 
-    private static async Task<Results<
-        Ok,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        UnprocessableEntity<ProblemDetails>,
-        ProblemHttpResult,
-        BadRequest<ProblemDetails>>> Handle(
+    private static async Task<Results<Ok, ProblemHttpResult>> Handle(
         [FromBody] ChangeUserNameRequest request,
         [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
         [FromServices] ICommandHandler<ChangeUserNameCommand, Result<ChangeUserNameError>> handler,
@@ -45,38 +45,32 @@ internal static class ChangeUserNameEndpoint
         return TypedResults.Ok();
     }
 
-    private static Results<
-        Ok,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        UnprocessableEntity<ProblemDetails>,
-        ProblemHttpResult,
-        BadRequest<ProblemDetails>> ToResult(ChangeUserNameError error) =>
+    private static ProblemHttpResult ToResult(ChangeUserNameError error) =>
         error switch
         {
             ChangeUserNameError.UserNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "User was not found",
                     "The current user was not found.",
                     error.ToString())),
 
             ChangeUserNameError.InvalidUserName =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "User name is invalid",
                     "The specified user name is invalid.",
                     error.ToString())),
 
             ChangeUserNameError.UnsafeUserName =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "User name is unsafe",
                     "The specified user name is not allowed.",
                     error.ToString())),
 
             ChangeUserNameError.DuplicateUserName =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "User name is already taken",
                     "The specified user name is already taken.",
@@ -90,7 +84,7 @@ internal static class ChangeUserNameEndpoint
                     error.ToString())),
 
             ChangeUserNameError.ConcurrencyFailure =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "User name change conflict",
                     "The user name change conflicted with another request. Please try again later.",
@@ -103,11 +97,6 @@ internal static class ChangeUserNameEndpoint
                     "The current session is not authorized to change the user name.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "User name change failed",
-                    "The user name change request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

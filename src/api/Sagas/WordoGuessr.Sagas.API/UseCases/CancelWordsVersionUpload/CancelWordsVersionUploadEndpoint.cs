@@ -16,13 +16,14 @@ internal static class CancelWordsVersionUploadEndpoint
     public static IEndpointRouteBuilder MapCancelWordsVersionUpload(this IEndpointRouteBuilder group)
     {
         group.MapPost("/words-version-uploads/{uploadId:guid}/cancel", Handle)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .RequireAuthorization(Permissions.CancelWordsVersionUpload)
             .WithName("CancelWordsVersionUpload");
 
         return group;
     }
 
-    private static async Task<Results<Ok, NotFound<ProblemDetails>, BadRequest<ProblemDetails>>> Handle(
+    private static async Task<Results<Ok, ProblemHttpResult>> Handle(
         [FromRoute] Guid uploadId,
         [FromServices] ICommandHandler<CancelWordsVersionUploadCommand, Result<CancelWordsVersionUploadError>> handler,
         CancellationToken ct)
@@ -39,23 +40,18 @@ internal static class CancelWordsVersionUploadEndpoint
         return TypedResults.Ok();
     }
 
-    private static Results<Ok, NotFound<ProblemDetails>, BadRequest<ProblemDetails>> ToResult(
+    private static ProblemHttpResult ToResult(
         CancelWordsVersionUploadError error,
         CancelWordsVersionUploadCommand command) =>
         error switch
         {
             CancelWordsVersionUploadError.NotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Words version upload was not found",
                     $"Words version upload '{command.SagaId}' was not found.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Cancel words version upload request failed",
-                    "The cancel words version upload request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

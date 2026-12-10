@@ -16,6 +16,7 @@ internal static class UnassignSourceFromDayEndpoint
     public static IEndpointRouteBuilder MapUnassignSourceFromDay(this IEndpointRouteBuilder group)
     {
         group.MapDelete("/schedule/{day:DateOnly}/source", Handle)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAuthorization(Permissions.UnassignSource)
             .ProducesValidationProblem()
             .WithName("UnassignSourceFromDay");
@@ -23,13 +24,10 @@ internal static class UnassignSourceFromDayEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromRoute] DateOnly day,
-            [FromServices] ICommandHandler<UnassignSourceFromDayCommand, Result<UnassignSourceFromDayError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok, ProblemHttpResult>> Handle(
+        [FromRoute] DateOnly day,
+        [FromServices] ICommandHandler<UnassignSourceFromDayCommand, Result<UnassignSourceFromDayError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -43,33 +41,25 @@ internal static class UnassignSourceFromDayEndpoint
         return TypedResults.Ok();
     }
 
-    private static Results<
-        Ok,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            UnassignSourceFromDayError error,
-            UnassignSourceFromDayCommand command) =>
+    private static ProblemHttpResult ToResult(
+        UnassignSourceFromDayError error,
+        UnassignSourceFromDayCommand command) =>
         error switch
         {
             UnassignSourceFromDayError.DayFromPastLocked =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Daily schedule is locked",
                     $"The daily schedule for '{command.Day}' cannot be changed because the day is not in the future.",
                     error.ToString())),
 
             UnassignSourceFromDayError.ConcurrencyConflict =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Daily schedule was modified",
                     "The daily schedule was modified by another request. Retry the operation.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Unassign source request failed",
-                    "The source unassignment request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

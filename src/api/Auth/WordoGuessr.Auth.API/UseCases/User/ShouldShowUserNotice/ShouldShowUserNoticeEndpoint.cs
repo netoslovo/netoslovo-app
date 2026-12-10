@@ -13,6 +13,7 @@ internal static class ShouldShowUserNoticeEndpoint
     public static IEndpointRouteBuilder MapShouldShowUserNotice(this IEndpointRouteBuilder group)
     {
         group.MapGet("/user-notices/should-show", Handle)
+            .ProducesValidationProblem()
             .WithName("ShouldShowUserNotice");
 
         return group;
