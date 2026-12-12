@@ -15,6 +15,7 @@ public static class GetShareEndpoint
     public static IEndpointRouteBuilder MapGetShareSingleGame(this IEndpointRouteBuilder group)
     {
         group.MapGet("/daily/{gameId:guid}/share", Handle)
+            .ProducesValidationProblem()
             .WithName("GetShare");
 
         return group;

@@ -1,6 +1,6 @@
 namespace WordoGuessr.API.BuildingBlocks.Security.CurrentPlayerAccessor;
 
-public sealed class CurrentPlayerException : Exception
+public class CurrentPlayerException : Exception
 {
     private const string CurrentUserUnauthorizedExceptionMessage
         = "Current player is not available for this request.";

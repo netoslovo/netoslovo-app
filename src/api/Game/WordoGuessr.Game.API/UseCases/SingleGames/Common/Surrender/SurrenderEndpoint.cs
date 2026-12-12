@@ -17,20 +17,18 @@ public static class SurrenderEndpoint
     {
         group.MapPost("/{gameId:guid}/surrender", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("SurrenderSingleGame");
 
         return group;
     }
 
-    private static async Task<Results<
-        Ok,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromRoute] Guid gameId,
-            [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
-            [FromServices] ICommandHandler<SurrenderCommand, Result<SurrenderError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok, ProblemHttpResult>> Handle(
+        [FromRoute] Guid gameId,
+        [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
+        [FromServices] ICommandHandler<SurrenderCommand, Result<SurrenderError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(currentPlayerAccessor);
         ArgumentNullException.ThrowIfNull(handler);
@@ -47,39 +45,25 @@ public static class SurrenderEndpoint
         return TypedResults.Ok();
     }
 
-    private static Results<
-        Ok,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(SurrenderError error, SurrenderCommand command) =>
+    private static ProblemHttpResult ToResult(SurrenderError error, SurrenderCommand command) =>
         error switch
         {
-            SurrenderError.GameNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
-                    StatusCodes.Status404NotFound,
-                    "Active game was not found",
-                    $"Game '{command.GameId}' was not found for the current player or is no longer active.",
-                    error.ToString())),
+            SurrenderError.GameNotFound => SingleGameProblems.ActiveGameNotFound(command.GameId),
 
             SurrenderError.GameFinished =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Game is already finished",
                     $"Game '{command.GameId}' is finished and no longer accepts guesses.",
                     error.ToString())),
 
             SurrenderError.GameStateChanged =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Game state changed",
                     $"State of game '{command.GameId}' has been changed while processing the guess.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Surrender request failed",
-                    "The surrender request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using WordoGuessr.API.BuildingBlocks.Security.Authorization;
@@ -33,7 +32,7 @@ public static class AuthApiExtensions
         var group = app
             .MapGroup("/api/auth")
             .WithTags("Auth")
-            .WithMetadata(new ProducesResponseTypeAttribute(typeof(ProblemDetails), StatusCodes.Status429TooManyRequests));
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         group
             .MapRequestEmailOtp()
@@ -50,9 +49,7 @@ public static class AuthApiExtensions
         var adminGroup = group
             .MapGroup("/admin")
             .RequireAuthorization()
-            .WithMetadata(
-                new ProducesResponseTypeAttribute(typeof(ProblemDetails), StatusCodes.Status401Unauthorized),
-                new ProducesResponseTypeAttribute(typeof(ProblemDetails), StatusCodes.Status403Forbidden));
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         adminGroup
             .MapPublishUserNameFilterVersion()

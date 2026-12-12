@@ -17,20 +17,18 @@ public static class ShareEndpoint
     {
         group.MapPost("/daily/{gameId:guid}/share", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .WithName("Share");
 
         return group;
     }
 
-    private static async Task<Results<
-        Ok<ShareResponse>,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromRoute] Guid gameId,
-            [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
-            [FromServices] ICommandHandler<ShareCommand, Result<Guid, ShareError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<ShareResponse>, ProblemHttpResult>> Handle(
+        [FromRoute] Guid gameId,
+        [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
+        [FromServices] ICommandHandler<ShareCommand, Result<Guid, ShareError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(currentPlayerAccessor);
         ArgumentNullException.ThrowIfNull(handler);
@@ -47,34 +45,32 @@ public static class ShareEndpoint
         return TypedResults.Ok(new ShareResponse(result.Value));
     }
 
-    private static Results<
-        Ok<ShareResponse>,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            ShareError error,
-            ShareCommand command) =>
+    private static ProblemHttpResult ToResult(
+        ShareError error,
+        ShareCommand command) =>
         error switch
         {
             ShareError.GameNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Game was not found",
                     $"Game '{command.GameId}' was not found.",
                     error.ToString())),
 
             ShareError.ConcurrencyConflict =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Game sharing conflict",
                     $"A concurrent request prevented sharing game '{command.GameId}'. Please try again.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Share request failed",
-                    "The share request could not be processed.",
-                    error.ToString()))
+            ShareError.GameIsActive =>
+                TypedResults.Problem(ProblemDetailsMapping.Create(
+                    StatusCodes.Status409Conflict,
+                    "Game is still active",
+                    "An active game cannot be shared.",
+                    error.ToString())),
+
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

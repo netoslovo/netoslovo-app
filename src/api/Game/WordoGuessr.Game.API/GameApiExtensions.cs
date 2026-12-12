@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using WordoGuessr.API.BuildingBlocks.Routing;
@@ -64,7 +63,8 @@ public static class GameApiExtensions
     {
         var gameGroup = app
             .MapGroup("/api/games")
-            .WithTags("Game");
+            .WithTags("Game")
+            .ProducesProblem(StatusCodes.Status401Unauthorized);
 
         var dictionariesGroup = gameGroup
             .MapGroup("/dictionaries");
@@ -75,9 +75,7 @@ public static class GameApiExtensions
         var adminDailyGroup = gameGroup
             .MapGroup("/admin/daily")
             .RequireAuthorization()
-            .WithMetadata(
-                new ProducesResponseTypeAttribute(typeof(ProblemDetails), StatusCodes.Status401Unauthorized),
-                new ProducesResponseTypeAttribute(typeof(ProblemDetails), StatusCodes.Status403Forbidden));
+            .ProducesProblem(StatusCodes.Status403Forbidden);
 
         adminDailyGroup
             .MapGetDailyGamesSchedule()
@@ -93,8 +91,7 @@ public static class GameApiExtensions
             .MapReviewDailyGameSource();
 
         var singleGameGroup = gameGroup
-            .MapGroup("/single")
-            .WithMetadata(new ProducesResponseTypeAttribute(typeof(ProblemDetails), StatusCodes.Status401Unauthorized));
+            .MapGroup("/single");
 
         singleGameGroup
             .MapCreateArcadeSingleGame()

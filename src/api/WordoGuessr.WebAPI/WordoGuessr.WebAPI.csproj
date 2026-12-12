@@ -9,6 +9,9 @@
     <UserSecretsId>6a76a425-7296-4071-bb09-850ec57c1d89</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="WordoGuessr.Game.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Google.Protobuf" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />

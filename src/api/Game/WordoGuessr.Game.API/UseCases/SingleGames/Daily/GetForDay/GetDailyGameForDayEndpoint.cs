@@ -18,19 +18,17 @@ public static class GetDailyGameForDayEndpoint
     public static IEndpointRouteBuilder MapGetDailyGameForDay(this IEndpointRouteBuilder group)
     {
         group.MapGet("/daily/{day:DateOnly}", Handle)
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetDailyGameForDay");
 
         return group;
     }
 
-    private static async Task<Results<
-        Ok<GetDailyGameForDayResponse>,
-        NotFound<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromRoute] DateOnly day,
-            [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
-            [FromServices] IQueryHandler<GetDailyGameForDayQuery, Result<GameDto?, GetDailyError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<GetDailyGameForDayResponse>, ProblemHttpResult>> Handle(
+        [FromRoute] DateOnly day,
+        [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
+        [FromServices] IQueryHandler<GetDailyGameForDayQuery, Result<GameDto?, GetDailyError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(currentPlayerAccessor);
         ArgumentNullException.ThrowIfNull(handler);
@@ -46,24 +44,16 @@ public static class GetDailyGameForDayEndpoint
         return TypedResults.Ok(new GetDailyGameForDayResponse(result.Value));
     }
 
-    private static Results<
-        Ok<GetDailyGameForDayResponse>,
-        NotFound<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(GetDailyError error) =>
+    private static ProblemHttpResult ToResult(GetDailyError error) =>
         error switch
         {
             GetDailyError.ScheduleNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Daily schedule not found",
                     "Daily schedule not found",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Get daily game request failed",
-                    "The Get daily game request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

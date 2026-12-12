@@ -16,6 +16,9 @@ internal static class ReviewDailyGameSourceEndpoint
     public static IEndpointRouteBuilder MapReviewDailyGameSource(this IEndpointRouteBuilder group)
     {
         group.MapPut("/sources/{gameSourceId:long}/review", Handle)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .RequireAuthorization(Permissions.SetSourceReview)
             .ProducesValidationProblem()
             .WithName("ReviewDailyGameSource");
@@ -23,15 +26,11 @@ internal static class ReviewDailyGameSourceEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromRoute] long gameSourceId,
-            [FromBody] ReviewDailyGameSourceRequest request,
-            [FromServices] ICommandHandler<ReviewDailyGameSourceCommand, Result<ReviewDailyGameSourceError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok, ProblemHttpResult>> Handle(
+        [FromRoute] long gameSourceId,
+        [FromBody] ReviewDailyGameSourceRequest request,
+        [FromServices] ICommandHandler<ReviewDailyGameSourceCommand, Result<ReviewDailyGameSourceError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(handler);
@@ -46,40 +45,32 @@ internal static class ReviewDailyGameSourceEndpoint
         return TypedResults.Ok();
     }
 
-    private static Results<
-        Ok,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            ReviewDailyGameSourceError error,
-            ReviewDailyGameSourceCommand command) =>
+    private static ProblemHttpResult ToResult(
+        ReviewDailyGameSourceError error,
+        ReviewDailyGameSourceCommand command) =>
         error switch
         {
             ReviewDailyGameSourceError.GameSourceNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Game source was not found",
                     $"Game source '{command.GameSourceId}' was not found.",
                     error.ToString())),
 
             ReviewDailyGameSourceError.AlreadyAssignedToGameLocked =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Game source is locked",
                     $"Game source '{command.GameSourceId}' is locked since it has been already assigned to daily game.",
                     error.ToString())),
 
             ReviewDailyGameSourceError.ConcurrencyConflict =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Game source review conflict",
                     "The game source review was changed concurrently. Retry the request.",
                     error.ToString())),
 
-            _ => TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Review game source request failed",
-                    "The game source review request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

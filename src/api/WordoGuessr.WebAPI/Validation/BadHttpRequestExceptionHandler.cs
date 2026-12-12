@@ -9,9 +9,15 @@ internal sealed class BadHttpRequestExceptionHandler : IExceptionHandler
         Exception exception,
         CancellationToken cancellationToken)
     {
-        if (exception is not BadHttpRequestException)
+        if (exception is not BadHttpRequestException badRequest)
         {
             return false;
+        }
+
+        if (badRequest.StatusCode != StatusCodes.Status400BadRequest)
+        {
+            await TypedResults.Problem(statusCode: badRequest.StatusCode).ExecuteAsync(httpContext);
+            return true;
         }
 
         await TypedResults

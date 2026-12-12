@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
-using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using WordoGuessr.API.BuildingBlocks.CQRS;
 using WordoGuessr.API.BuildingBlocks.ProblemDetails;
@@ -16,12 +15,15 @@ internal static class RequestEmailOtpEndpoint
     {
         group.MapPost("/email/request-otp", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
+            .ProducesProblem(StatusCodes.Status429TooManyRequests)
             .WithName("RequestEmailOtp");
 
         return group;
     }
 
-    private static async Task<Results<Ok<Guid>, Conflict<ProblemDetails>, ProblemHttpResult>> Handle(
+    private static async Task<Results<Ok<Guid>, ProblemHttpResult>> Handle(
         RequestEmailOtpRequest request,
         ICommandHandler<RequestEmailOtpCommand, Result<Guid, RequestEmailOtpError>> handler,
         CancellationToken ct)
@@ -37,10 +39,10 @@ internal static class RequestEmailOtpEndpoint
         return TypedResults.Ok(result.Value);
     }
 
-    private static Results<Ok<Guid>, Conflict<ProblemDetails>, ProblemHttpResult> ToResult(RequestEmailOtpError error) =>
+    private static ProblemHttpResult ToResult(RequestEmailOtpError error) =>
         error switch
         {
-            RequestEmailOtpError.AlreadyAuthenticated => TypedResults.Conflict(ProblemDetailsMapping.Create(
+            RequestEmailOtpError.AlreadyAuthenticated => TypedResults.Problem(ProblemDetailsMapping.Create(
                 StatusCodes.Status409Conflict,
                 "Already authenticated",
                 "The current session is already authenticated.",

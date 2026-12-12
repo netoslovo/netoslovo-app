@@ -17,6 +17,7 @@ internal static class GetDailySourceReviewsEndpoint
     public static IEndpointRouteBuilder MapGetDailySourceReviews(this IEndpointRouteBuilder group)
     {
         group.MapGet("/sources/reviews", Handle)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .RequireAuthorization(Permissions.ViewSources)
             .ProducesValidationProblem()
             .WithName("GetDailySourceReviews");
@@ -24,23 +25,20 @@ internal static class GetDailySourceReviewsEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok<DailyGameSourceReviewsDto>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromQuery] int skip,
-            [FromQuery] int take,
-            [FromQuery] GameSourceReviewSortFieldDto? sortBy,
-            [FromQuery] SortDirectionDto? sortDirection,
-            [FromQuery] string? difficultyCodeFilter,
-            [FromQuery] bool? existsInLatestVersionFilter,
-            [FromQuery] bool? approvedFilter,
-            [FromQuery] string? wordFilter,
-            [FromQuery] bool? scheduledFilter,
-            [FromServices] IQueryHandler<
-                GetDailySourceReviewsQuery,
-                Result<DailyGameSourceReviewsDto, GetDailySourceReviewsError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<DailyGameSourceReviewsDto>, ProblemHttpResult>> Handle(
+        [FromQuery] int skip,
+        [FromQuery] int take,
+        [FromQuery] GameSourceReviewSortFieldDto? sortBy,
+        [FromQuery] SortDirectionDto? sortDirection,
+        [FromQuery] string? difficultyCodeFilter,
+        [FromQuery] bool? existsInLatestVersionFilter,
+        [FromQuery] bool? approvedFilter,
+        [FromQuery] string? wordFilter,
+        [FromQuery] bool? scheduledFilter,
+        [FromServices] IQueryHandler<
+            GetDailySourceReviewsQuery,
+            Result<DailyGameSourceReviewsDto, GetDailySourceReviewsError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -64,33 +62,25 @@ internal static class GetDailySourceReviewsEndpoint
         return TypedResults.Ok(result.Value);
     }
 
-    private static Results<
-        Ok<DailyGameSourceReviewsDto>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
+    private static ProblemHttpResult ToResult(
         GetDailySourceReviewsError error,
         GetDailySourceReviewsQuery query) =>
         error switch
         {
             GetDailySourceReviewsError.InvalidDifficulty =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "Difficulty is invalid",
                     $"Difficulty '{query.DifficultyCodeFilter}' is not supported.",
                     error.ToString())),
 
             GetDailySourceReviewsError.InvalidWord =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "Word is invalid",
                     $"Word '{query.WordFilter}' is invalid.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Get daily source reviews request failed",
-                    "The daily source reviews request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

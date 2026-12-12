@@ -16,6 +16,7 @@ public sealed class GameDbContextFixtureTests : IClassFixture<GameDbContextFixtu
     [Fact]
     public async Task CreateDbContext_ShouldCreateConnectedContext()
     {
+        // ARRANGE
         var ct = TestContext.Current.CancellationToken;
 
         // ACT

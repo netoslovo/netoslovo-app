@@ -26,7 +26,7 @@ public static class AuthAppExtensions
     {
         services.AddTransient<IAuthModule, AuthModule>();
 
-        services.AddValidatorsFromAssemblyContaining<RequestEmailOtpCommand>();
+        services.AddValidatorsFromAssemblyContaining<RequestEmailOtpCommand>(includeInternalTypes: true);
 
         services.AddOptions<AuthOtpOptions>()
             .BindNamedConfiguration()

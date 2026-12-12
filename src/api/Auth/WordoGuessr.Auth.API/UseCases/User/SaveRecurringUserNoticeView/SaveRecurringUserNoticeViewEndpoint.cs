@@ -14,6 +14,7 @@ internal static class SaveRecurringUserNoticeViewEndpoint
     {
         group.MapPost("/user-notices/views/recurring", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status415UnsupportedMediaType)
             .WithName("SaveRecurringUserNoticeView");
 
         return group;

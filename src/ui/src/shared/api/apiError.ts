@@ -1,5 +1,5 @@
-import axios from "axios";
-import type { ProblemDetails } from "./problemDetails";
+import axios, { type AxiosResponse } from "axios";
+import { problemDetailsContentType, type ProblemDetails } from "./problemDetails";
 
 export class ApiError extends Error {
   readonly status?: number;
@@ -25,19 +25,20 @@ export function toApiError(error: unknown): ApiError {
     return error;
   }
 
-  if (axios.isAxiosError(error)) {
+  if (axios.isAxiosError<unknown>(error)) {
     if (error.code === "ERR_CANCELED" || axios.isCancel(error)) {
       return new ApiError("Запрос отменен", undefined, "RequestCanceled");
     }
 
-    const problem = readProblemDetails(error.response?.data);
-    const status = error.response?.status ?? readProblemStatus(problem);
-    const code = readProblemCode(problem);
+    const problem = readProblemDetails(error.response);
+    const code = readProblemText(problem?.code);
     const message = error.code === "ECONNABORTED"
       ? "Превышено время ожидания, попробуйте позже"
-      : problem?.detail ?? problem?.title ?? error.message;
+      : readProblemText(problem?.detail) ??
+        readProblemText(problem?.title) ??
+        error.message;
 
-    return new ApiError(message, status, code, problem);
+    return new ApiError(message, error.response?.status, code, problem);
   }
 
   if (error instanceof Error) {
@@ -60,7 +61,18 @@ export function isApiRequestCanceled(error: unknown): boolean {
   return toApiError(error).code === "RequestCanceled";
 }
 
-function readProblemDetails(data: unknown): ProblemDetails | undefined {
+function readProblemDetails(
+  response?: AxiosResponse<unknown>,
+): ProblemDetails | undefined {
+  const contentType: unknown = response?.headers["content-type"];
+  if (
+    typeof contentType !== "string" ||
+    contentType.split(";", 1)[0].trim().toLowerCase() !== problemDetailsContentType
+  ) {
+    return undefined;
+  }
+
+  const data = response?.data;
   if (typeof data !== "object" || data === null || Array.isArray(data)) {
     return undefined;
   }
@@ -68,31 +80,6 @@ function readProblemDetails(data: unknown): ProblemDetails | undefined {
   return data as ProblemDetails;
 }
 
-function readProblemStatus(
-  problem: ProblemDetails | undefined,
-): number | undefined {
-  if (typeof problem?.status === "number") {
-    return problem.status;
-  }
-
-  if (typeof problem?.status === "string") {
-    const status = Number(problem.status);
-    return Number.isFinite(status) ? status : undefined;
-  }
-
-  return undefined;
-}
-
-function readProblemCode(
-  problem: ProblemDetails | undefined,
-): string | undefined {
-  const directCode =
-    typeof problem?.code === "string" ? problem.code : undefined;
-
-  const extensionCode =
-    typeof problem?.extensions?.code === "string"
-      ? problem.extensions.code
-      : undefined;
-
-  return directCode ?? extensionCode;
+function readProblemText(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() ? value : undefined;
 }

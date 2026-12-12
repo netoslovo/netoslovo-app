@@ -18,15 +18,13 @@ public static class GetSharedGameEndpoint
     {
         group.MapGet("/daily/shared/{publicId:guid}", Handle)
             .ProducesValidationProblem()
+            .ProducesProblem(StatusCodes.Status404NotFound)
             .WithName("GetSharedGame");
 
         return group;
     }
 
-    private static async Task<Results<
-        Ok<GetSharedGameResponse>,
-        NotFound<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
+    private static async Task<Results<Ok<GetSharedGameResponse>, ProblemHttpResult>> Handle(
         [FromRoute] Guid publicId,
         [FromServices] ICurrentPlayerAccessor currentPlayerAccessor,
         [FromServices] IQueryHandler<GetSharedGameQuery, Result<SharedDailyGameDto, GetSharedGameError>> handler,
@@ -47,26 +45,18 @@ public static class GetSharedGameEndpoint
         return TypedResults.Ok(new GetSharedGameResponse(result.Value));
     }
 
-    private static Results<
-        Ok<GetSharedGameResponse>,
-        NotFound<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
+    private static ProblemHttpResult ToResult(
         GetSharedGameError error,
         GetSharedGameQuery query) =>
         error switch
         {
             GetSharedGameError.GameNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Shared game was not found",
                     $"Shared game '{query.PublicId}' was not found.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Get shared game request failed",
-                    "The shared game request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

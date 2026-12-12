@@ -16,6 +16,7 @@ public static class GetArcadeGameTopPlayersEndpoint
     {
         // TODO: route and naming
         group.MapGet("/arcade/stats/players/top", Handle)
+            .ProducesValidationProblem()
             .WithName("GetArcadeGameTopPlayers");
 
         return group;

@@ -1,3 +1,5 @@
+export const problemDetailsContentType = "application/problem+json";
+
 export type ProblemDetails = {
   type?: string | null;
   title?: string | null;
@@ -5,9 +7,6 @@ export type ProblemDetails = {
   detail?: string | null;
   instance?: string | null;
   code?: string;
-  extensions?: {
-    code?: string;
-    [key: string]: unknown;
-  };
+  errors?: Record<string, string[]>;
   [key: string]: unknown;
 };

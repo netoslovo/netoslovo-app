@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using WordoGuessr.API.BuildingBlocks.CQRS;
@@ -13,6 +14,7 @@ public static class GetArcadeGamesHistoryEndpoint
     public static IEndpointRouteBuilder MapGetArcadeGamesHistory(this IEndpointRouteBuilder group)
     {
         group.MapGet("/arcade", Handle)
+            .ProducesValidationProblem()
             .WithName("GetArcadeGamesHistory");
 
         return group;

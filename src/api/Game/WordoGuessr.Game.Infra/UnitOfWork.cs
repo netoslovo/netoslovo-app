@@ -1,4 +1,6 @@
+using Microsoft.EntityFrameworkCore;
 using Wolverine.EntityFrameworkCore;
+using WordoGuessr.API.BuildingBlocks.DbContextCommon;
 using WordoGuessr.Game.App.Abstractions;
 
 namespace WordoGuessr.Game.Infra;
@@ -14,6 +16,14 @@ internal sealed class UnitOfWork : IGameStoreUnitOfWork
 
     public async Task SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        await _dbContextOutbox.SaveChangesAndFlushMessagesAsync(cancellationToken);
+        try
+        {
+            await _dbContextOutbox.SaveChangesAndFlushMessagesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            // EF Core reports optimistic concurrency conflicts separately from SaveChanges failures.
+            throw PersistenceExceptionsMapper.MapToPersistenceException(ex);
+        }
     }
 }

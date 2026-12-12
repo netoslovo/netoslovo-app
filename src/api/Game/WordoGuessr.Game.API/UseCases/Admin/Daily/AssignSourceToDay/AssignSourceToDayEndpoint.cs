@@ -16,6 +16,8 @@ internal static class AssignSourceToDayEndpoint
     public static IEndpointRouteBuilder MapAssignSourceToDay(this IEndpointRouteBuilder group)
     {
         group.MapPut("/schedule/{day:DateOnly}/source/{approvedGameSourceId:long}", Handle)
+            .ProducesProblem(StatusCodes.Status404NotFound)
+            .ProducesProblem(StatusCodes.Status409Conflict)
             .RequireAuthorization(Permissions.AssignSource)
             .ProducesValidationProblem()
             .WithName("AssignSourceToDay");
@@ -23,15 +25,11 @@ internal static class AssignSourceToDayEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromRoute] DateOnly day,
-            [FromRoute] long approvedGameSourceId,
-            [FromServices] ICommandHandler<AssignSourceToDayCommand, Result<AssignSourceToDayError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok, ProblemHttpResult>> Handle(
+        [FromRoute] DateOnly day,
+        [FromRoute] long approvedGameSourceId,
+        [FromServices] ICommandHandler<AssignSourceToDayCommand, Result<AssignSourceToDayError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -45,41 +43,32 @@ internal static class AssignSourceToDayEndpoint
         return TypedResults.Ok();
     }
 
-    private static Results<
-        Ok,
-        NotFound<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            AssignSourceToDayError error,
-            AssignSourceToDayCommand command) =>
+    private static ProblemHttpResult ToResult(
+        AssignSourceToDayError error,
+        AssignSourceToDayCommand command) =>
         error switch
         {
             AssignSourceToDayError.ApprovedGameSourceNotFound =>
-                TypedResults.NotFound(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status404NotFound,
                     "Approved game source was not found",
                     $"Approved game source '{command.ApprovedGameSourceId}' was not found.",
                     error.ToString())),
 
             AssignSourceToDayError.DayFromPastLocked =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Daily schedule is locked",
                     $"The daily schedule for '{command.Day}' cannot be changed because the day is not in the future.",
                     error.ToString())),
 
             AssignSourceToDayError.ConcurrencyConflict =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Daily schedule was modified",
                     "The daily schedule was modified by another request. Retry the operation.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Assign source request failed",
-                    "The source assignment request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

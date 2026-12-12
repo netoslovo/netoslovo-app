@@ -16,6 +16,7 @@ internal static class GetUnassignedDaysCountEndpoint
     public static IEndpointRouteBuilder MapGetUnassignedDaysCount(this IEndpointRouteBuilder group)
     {
         group.MapGet("/schedule/unassigned/count", Handle)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .RequireAuthorization(Permissions.ViewSources)
             .ProducesValidationProblem()
             .WithName("GetUnassignedDaysCount");
@@ -23,16 +24,13 @@ internal static class GetUnassignedDaysCountEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok<int>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromQuery] DateOnly from,
-            [FromQuery] DateOnly to,
-            [FromServices] IQueryHandler<
-                GetUnassignedDaysCountQuery,
-                Result<int, GetUnassignedDaysCountError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok<int>, ProblemHttpResult>> Handle(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromServices] IQueryHandler<
+            GetUnassignedDaysCountQuery,
+            Result<int, GetUnassignedDaysCountError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -46,26 +44,18 @@ internal static class GetUnassignedDaysCountEndpoint
         return TypedResults.Ok(result.Value);
     }
 
-    private static Results<
-        Ok<int>,
-        UnprocessableEntity<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            GetUnassignedDaysCountError error,
-            GetUnassignedDaysCountQuery query) =>
+    private static ProblemHttpResult ToResult(
+        GetUnassignedDaysCountError error,
+        GetUnassignedDaysCountQuery query) =>
         error switch
         {
             GetUnassignedDaysCountError.TooWideInterval =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "Date interval is too wide",
                     $"The interval from '{query.From}' to '{query.To}' exceeds the supported maximum of 365 days.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Get unassigned days count request failed",
-                    "The unassigned days count request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

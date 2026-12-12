@@ -16,6 +16,8 @@ internal static class AutoAssignSourcesToEmptyDaysEndpoint
     public static IEndpointRouteBuilder MapAutoAssignSourcesToEmptyDays(this IEndpointRouteBuilder group)
     {
         group.MapPost("/sources/auto-assign", Handle)
+            .ProducesProblem(StatusCodes.Status409Conflict)
+            .ProducesProblem(StatusCodes.Status422UnprocessableEntity)
             .RequireAuthorization(Permissions.AssignSource)
             .ProducesValidationProblem()
             .WithName("AutoAssignSourcesToEmptyDays");
@@ -23,15 +25,11 @@ internal static class AutoAssignSourcesToEmptyDaysEndpoint
         return group;
     }
 
-    private static async Task<Results<
-        Ok,
-        UnprocessableEntity<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>>> Handle(
-            [FromQuery] DateOnly from,
-            [FromQuery] DateOnly to,
-            [FromServices] ICommandHandler<AutoAssignSourcesToEmptyDaysCommand, Result<AutoAssignSourcesToEmptyDaysError>> handler,
-            CancellationToken ct)
+    private static async Task<Results<Ok, ProblemHttpResult>> Handle(
+        [FromQuery] DateOnly from,
+        [FromQuery] DateOnly to,
+        [FromServices] ICommandHandler<AutoAssignSourcesToEmptyDaysCommand, Result<AutoAssignSourcesToEmptyDaysError>> handler,
+        CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(handler);
 
@@ -45,41 +43,32 @@ internal static class AutoAssignSourcesToEmptyDaysEndpoint
         return TypedResults.Ok();
     }
 
-    private static Results<
-        Ok,
-        UnprocessableEntity<ProblemDetails>,
-        Conflict<ProblemDetails>,
-        BadRequest<ProblemDetails>> ToResult(
-            AutoAssignSourcesToEmptyDaysError error,
-            AutoAssignSourcesToEmptyDaysCommand command) =>
+    private static ProblemHttpResult ToResult(
+        AutoAssignSourcesToEmptyDaysError error,
+        AutoAssignSourcesToEmptyDaysCommand command) =>
         error switch
         {
             AutoAssignSourcesToEmptyDaysError.NotEnoughApprovedSources =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "Not enough approved sources",
                     $"There are not enough approved sources to assign every empty day from '{command.From}' to '{command.To}'.",
                     error.ToString())),
 
             AutoAssignSourcesToEmptyDaysError.TooWideInterval =>
-                TypedResults.UnprocessableEntity(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status422UnprocessableEntity,
                     "Date interval is too wide",
                     $"The interval from '{command.From}' to '{command.To}' exceeds the supported maximum.",
                     error.ToString())),
 
             AutoAssignSourcesToEmptyDaysError.ConcurrencyConflict =>
-                TypedResults.Conflict(ProblemDetailsMapping.Create(
+                TypedResults.Problem(ProblemDetailsMapping.Create(
                     StatusCodes.Status409Conflict,
                     "Daily schedule was modified",
                     "The daily schedule was modified by another request. Retry the operation.",
                     error.ToString())),
 
-            _ =>
-                TypedResults.BadRequest(ProblemDetailsMapping.Create(
-                    StatusCodes.Status400BadRequest,
-                    "Auto-assign sources request failed",
-                    "The auto-assign sources request could not be processed.",
-                    error.ToString()))
+            _ => throw new ArgumentOutOfRangeException(nameof(error), error, null)
         };
 }

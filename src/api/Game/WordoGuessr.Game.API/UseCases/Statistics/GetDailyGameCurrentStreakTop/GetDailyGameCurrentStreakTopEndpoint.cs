@@ -15,6 +15,7 @@ public static class GetDailyGameCurrentStreakTopEndpoint
     public static IEndpointRouteBuilder MapGetDailyGameCurrentStreakTop(this IEndpointRouteBuilder group)
     {
         group.MapGet("/daily/stats/streak/current/top", Handle)
+            .ProducesValidationProblem()
             .WithName("GetDailyGameCurrentStreakTop");
 
         return group;
